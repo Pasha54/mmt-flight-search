@@ -1,14 +1,15 @@
 package com.flightsearch.controller;
 
 import com.flightsearch.dto.FlightSearchRequest;
-import com.flightsearch.dto.FlightSearchResponse;
 import com.flightsearch.repository.FlightDataRepository;
 import com.flightsearch.service.FlightSearchService;
+import com.flightsearch.service.NaturalLanguageProcessingService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,15 +23,40 @@ public class FlightSearchController {
     @Autowired
     private FlightDataRepository dataRepository;
     
+    @Autowired
+    private NaturalLanguageProcessingService nlpService;
+    
     @GetMapping("/search")
-    public ResponseEntity<FlightSearchResponse> searchFlights(
+    public ResponseEntity<List<Map<String, Map<String, Integer>>>> searchFlights(
             @Valid FlightSearchRequest request) {
         
         List<Map<String, Map<String, Integer>>> routes = 
             flightSearchService.findFastestRoutes(request.getFrom(), request.getTo());
 
-        // we are wrapping result to FlightSearchResponse, but we could directly return to match the exact response structure
-        return ResponseEntity.ok(new FlightSearchResponse(routes));
+        return ResponseEntity.ok(routes);
+    }
+    
+    @PostMapping("/search-nl")
+    public ResponseEntity<?> searchFlightsNaturalLanguage(@RequestBody Map<String, String> request) {
+        String query = request.get("query");
+        
+        if (query == null || query.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body("Query parameter is required");
+        }
+        
+        NaturalLanguageProcessingService.FlightQuery parsedQuery = nlpService.parseNaturalLanguageQuery(query);
+        
+        if (!parsedQuery.isValid()) {
+            Map<String, String> errorResponse = new HashMap<>();
+            errorResponse.put("error", parsedQuery.getError());
+            errorResponse.put("originalQuery", parsedQuery.getOriginalQuery());
+            return ResponseEntity.badRequest().body(errorResponse);
+        }
+        
+        List<Map<String, Map<String, Integer>>> routes = 
+            flightSearchService.findFastestRoutes(parsedQuery.getFromAirport(), parsedQuery.getToAirport());
+
+        return ResponseEntity.ok(routes);
     }
 
 

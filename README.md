@@ -1,189 +1,184 @@
 # Flight Search Tool
 
-A Spring Boot application that finds the fastest flight routes between airports, supporting both direct and one-stop connections.
+A Spring Boot application that finds the fastest flight routes between airports with both traditional API and natural language search capabilities.
 
 ## Features
 
-- **Direct Flights**: Find direct flights between airports
-- **One-Stop Connections**: Find routes with one intermediate stop
+- **Traditional API**: Search flights using airport codes (GET /api/flights/search)
+- **Natural Language Search**: Search flights using plain English queries (POST /api/flights/search-nl)
+- **Multi-stop Routes**: Supports direct flights and routes with multiple layovers
 - **Minimum Connection Time**: Enforces 120-minute minimum connection time
-- **Extensible Architecture**: Easy to add new data sources
-- **RESTful API**: Clean REST endpoints for flight searches
-- **Comprehensive Testing**: Unit tests for core functionality
+- **LLM Integration**: Uses local Ollama/Mistral currently for natural language processing
 
-## Design Patterns Used
 
-1. **Strategy Pattern**: `FlightDataRepository` interface allows different data source implementations
-2. **Repository Pattern**: Clean separation of data access logic
-3. **Service Layer Pattern**: Business logic separated from controllers
-4. **DTO Pattern**: Clean data transfer objects for API requests/responses
-5. **Factory Pattern**: Flight objects created with proper time parsing
+## Prerequisites
 
-## Architecture
+- **Java 17** or higher
+- **Maven 3.6** or higher  
+- **Ollama** running locally with Mistral model for natural language processing
 
-```
-src/main/java/com/flightsearch/
-├── FlightSearchApplication.java          # Main Spring Boot application
-├── controller/
-│   └── FlightSearchController.java       # REST API endpoints
-├── service/
-│   └── FlightSearchService.java          # Core business logic
-├── repository/
-│   ├── FlightDataRepository.java         # Repository interface
-│   └── CsvFlightDataRepository.java      # CSV implementation
-├── model/
-│   ├── Flight.java                       # Flight entity
-│   └── FlightRoute.java                  # Route entity
-├── dto/
-│   ├── FlightSearchRequest.java          # Request DTO
-│   └── FlightSearchResponse.java         # Response DTO
-└── exception/
-    └── GlobalExceptionHandler.java       # Global error handling
-```
+### Setting up Ollama
+
+1. **Install Ollama**:
+   ```bash
+   # macOS
+   brew install ollama
+   
+   # Linux
+   curl -fsSL https://ollama.ai/install.sh | sh
+   ```
+
+2. **Pull and run Mistral model**:
+   ```bash
+   ollama pull mistral
+   ollama run mistral
+   ```
+
+3. **Verify Ollama is running**:
+   ```bash
+   curl http://localhost:11434/api/generate -d '{
+     "model": "mistral",
+     "prompt": "Hello",
+     "stream": false
+   }'
+   ```
 
 ## API Endpoints
 
-### Search Flights
+### 1. Traditional Flight Search
 ```
 GET /api/flights/search?from=ATQ&to=BLR
 ```
 
-**Example Response:**
-```json
+### 2. Natural Language Flight Search
+```
+POST /api/flights/search-nl
+Content-Type: application/json
+
 {
-  "routes": [
-    {"ATQ_BLR": {"6845": 185}},
-    {"ATQ_DEL_BLR": {"2057_819": 365}},
-    {"ATQ_BOM_BLR": {"6261_283": 475}},
-    {"ATQ_CCU_BLR": {"5926_932": 555}},
-    {"ATQ_PNQ_BLR": {"286_954": 1120}}
-  ]
+  "query": "fastest way from Delhi to Mumbai"
 }
 ```
 
-### Reload Flight Data
+**Example Response (both endpoints):**
+```json
+[
+  {"ATQ_BLR": {"6845": 185}},
+  {"ATQ_DEL_BLR": {"2057_819": 365}},
+  {"ATQ_BOM_BLR": {"6261_283": 475}},
+  {"ATQ_CCU_BLR": {"5926_932": 555}},
+  {"ATQ_PNQ_BLR": {"286_954": 1120}}
+]
+```
+
+### 3. Reload Flight Data
 ```
 POST /api/flights/reload
 ```
 
-## Configuration
+## Response Format
 
-The application can be configured via `application.properties`:
-
-```properties
-# Server port
-server.port=8080
-
-# CSV file path
-flight.data.csv.path=ivtest-sched.csv
-
-# Logging levels
-logging.level.com.flightsearch=INFO
+Both endpoints return the same format:
+```json
+[
+  {"DEL_BOM": {"2035": 110}},
+  {"DEL_BOM": {"148": 125}}
+]
 ```
 
-## CSV Format
-
-The application expects CSV files with the following format:
-```
-FlightNumber,FromAirport,ToAirport,DepartureTime,ArrivalTime
-502,AJL,CCU,1500,1610
-459,AJL,GAU,1130,1235
-```
-
-- **FlightNumber**: Unique flight identifier
-- **FromAirport**: 3-letter airport code (departure)
-- **ToAirport**: 3-letter airport code (arrival)
-- **DepartureTime**: Time in HHMM format (e.g., 1500 = 3:00 PM)
-- **ArrivalTime**: Time in HHMM format (e.g., 55 = 12:55 AM)
-
-## Time Handling
-
-The application properly handles:
-- **24-hour format**: Times like "1500" (3:00 PM)
-- **Midnight crossing**: Times like "55" (12:55 AM)
-- **Flight duration**: Calculates actual flying time
-- **Connection time**: Includes 120-minute minimum connection time
+Where:
+- `DEL_BOM`: Route (direct) or `DEL_CCU_BOM`: Route (via CCU)
+- `2035`: Flight number(s) 
+- `110`: Total travel time in minutes
 
 ## Building and Running
 
-### Prerequisites
-- Java 17 or higher
-- Maven 3.6 or higher
-
-### Build
+### 1. Start Ollama
 ```bash
-mvn clean install
+ollama run mistral
 ```
 
-### Run
+### 2. Build and Run the Application
 ```bash
+mvn clean install
 mvn spring-boot:run
 ```
 
-### Test
+### 3. Test the Application
 ```bash
+# Test traditional API
+curl "http://localhost:8080/api/flights/search?from=ATQ&to=BLR"
+
+# Test natural language API
+curl -X POST "http://localhost:8080/api/flights/search-nl" \
+     -H "Content-Type: application/json" \
+     -d '{"query": "fastest way from Delhi to Mumbai"}'
+
+# Run unit tests
 mvn test
 ```
 
 ## Example Usage
 
-### Test Cases from Problem Statement
+### Natural Language Queries
 
-1. **ATQ to BLR**:
-   ```
-   GET /api/flights/search?from=ATQ&to=BLR
-   ```
+```bash
+# Various ways to ask the same question
+curl -X POST "http://localhost:8080/api/flights/search-nl" \
+     -H "Content-Type: application/json" \
+     -d '{"query": "fastest way from Delhi to Mumbai"}'
 
-2. **IXC to COK**:
-   ```
-   GET /api/flights/search?from=IXC&to=COK
-   ```
+curl -X POST "http://localhost:8080/api/flights/search-nl" \
+     -H "Content-Type: application/json" \
+     -d '{"query": "I want to go from Amritsar to Bangalore"}'
 
-3. **IXC to GAU**:
-   ```
-   GET /api/flights/search?from=IXC&to=GAU
-   ```
+curl -X POST "http://localhost:8080/api/flights/search-nl" \
+     -H "Content-Type: application/json" \
+     -d '{"query": "How to travel from Chandigarh to Cochin?"}'
+```
 
-## Extensibility
+### Traditional API
 
-### Adding New Data Sources
+```bash
+# Direct airport code queries
+curl "http://localhost:8080/api/flights/search?from=ATQ&to=BLR"
+curl "http://localhost:8080/api/flights/search?from=IXC&to=COK"
+curl "http://localhost:8080/api/flights/search?from=IXC&to=GAU"
+```
 
-To add support for new data sources (e.g., database, API):
+## Natural Language Processing
 
-1. Implement the `FlightDataRepository` interface
-2. Create a new implementation class
-3. Use Spring's `@Primary` or `@Qualifier` to select the implementation
+The application uses **Ollama with Mistral model** to process natural language queries:
 
-### Example Database Implementation:
-```java
-@Repository
-@Primary
-public class DatabaseFlightDataRepository implements FlightDataRepository {
-    // Implementation for database
+1. **Query Processing**: User's natural language query is sent to local Mistral model
+2. **Airport Extraction**: LLM extracts departure and arrival airports in IATA format
+3. **Route Search**: Extracted codes are passed to existing flight search logic
+4. **Response**: Same JSON format as traditional API
+
+### Supported Query Formats
+
+- "fastest way from [city/airport] to [city/airport]"
+- "I want to go from [city/airport] to [city/airport]"  
+- "How to travel from [city/airport] to [city/airport]?"
+- "routes from [city/airport] to [city/airport]"
+
+### Error Handling
+
+```bash
+# Invalid query example
+curl -X POST "http://localhost:8080/api/flights/search-nl" \
+     -H "Content-Type: application/json" \
+     -d '{"query": "hello world"}'
+
+# Response:
+{
+  "error": "Could not extract valid airport codes from LLM response",
+  "originalQuery": "hello world"
 }
 ```
 
-## Error Handling
+## Troubleshooting
 
-The application includes comprehensive error handling:
-- **Validation errors**: Invalid airport codes, missing parameters
-- **Data loading errors**: CSV parsing issues
-- **Runtime errors**: Unexpected exceptions
-- **Global exception handler**: Consistent error responses
-
-## Performance Considerations
-
-- **In-memory data**: Flight data loaded once at startup
-- **Efficient algorithms**: Optimized route finding algorithms
-- **Streaming operations**: Uses Java streams for data processing
-- **Caching**: Repository caches flight data
-
-## Future Enhancements
-
-1. **Database Integration**: Support for persistent storage
-2. **Real-time Updates**: WebSocket support for live flight updates
-3. **Advanced Routing**: Support for multiple stops
-4. **Price Integration**: Include pricing information
-5. **Authentication**: User authentication and authorization
-6. **Rate Limiting**: API rate limiting
-7. **Monitoring**: Health checks and metrics 
+- **Ollama not running**: Ensure `ollama run mistral` is active
+- **Slow responses**: First LLM call may be slow, subsequent calls are faster
+- **Airport not recognized**: Add mapping to `NaturalLanguageProcessingService.java` 
